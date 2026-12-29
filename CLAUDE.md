@@ -38,7 +38,7 @@ Because the Email Security section renders in insertion order, `emailSecurityRes
 
 ### DoH provider abstraction
 
-`PROVIDERS` maps `google` → dns.google and `cloudflare` → 1.1.1.1. All queries go through `queryDNS(name, type, providerUrl)` using the `application/dns-json` format. Because both resolvers return the JSON-DNS shape, providers are interchangeable — but **Cloudflare returns CAA as raw hex** (`parseCAA` decodes it) while Google returns it pre-parsed, so CAA has provider-specific handling in `performLookup`.
+`PROVIDERS` maps each key → `{ url, label, group, crossCheck, caaHex? }`: International (`google` → dns.google, `cloudflare` → 1.1.1.1) and CN Regional (`dnspod` → sm2.doh.pub, `alidns` → dns.alidns.com). `PROVIDER_GROUPS` derives the `<optgroup>`s for the select in `App.svelte`, so adding a resolver is a one-line change. All queries go through `queryDNS(name, type, providerUrl)` using the `application/dns-json` format, and every provider must send CORS headers. That is why DNSPod uses `sm2.doh.pub`: the main `doh.pub` endpoint has no CORS and rejects `type=CAA`. **Cloudflare returns CAA as raw hex** (`caaHex: true` → `parseCAA` decodes it); the others return it pre-parsed. `crossCheck` names the resolver used by `checkSoaCrossResolver` and stays in the same region (google↔cloudflare, dnspod↔alidns).
 
 `filterAnswers()` drops CNAME passthrough records by matching the numeric DNS type — this is why record resolution is "CNAME-transparent."
 
@@ -52,7 +52,7 @@ NS records are enriched with network/ASN data via **Team Cymru's DNS-based whois
 ### DKIM key classification & SOA cross-check
 
 - `classifyDkimKey()` decodes the `p=` tag and uses **Web Crypto (`crypto.subtle.importKey`)** to read the RSA modulus bit length, flagging keys below RFC 8301's 2048-bit recommendation (Ed25519 is handled directly).
-- `checkSoaCrossResolver()` re-queries SOA against the *other* DoH provider as a weak proxy for authoritative-NS serial agreement.
+- `checkSoaCrossResolver()` re-queries SOA against the provider's `crossCheck` partner as a weak proxy for authoritative-NS serial agreement.
 
 ### Rendering pipeline (components/)
 
@@ -70,5 +70,5 @@ Global design tokens (colors, section colors, IP/priority/domain chip colors) li
 ## Conventions
 
 - **Svelte 5 runes**: `$state`, `$derived`, `$derived.by(() => …)`, `$props`, `$bindable`. Event handlers are `onclick={}` (not `on:click`).
-- **URL state**: search state is serialized to `?domain=…&provider=google|cloudflare&dkim=…` via `pushState`, and restored on mount and `popstate`.
+- **URL state**: search state is serialized to `?domain=…&provider=google|cloudflare|dnspod|alidns&dkim=…` via `pushState`, and restored on mount and `popstate`.
 - All network enrichment (ASN, DKIM key, SOA cross-check) is **best-effort**: failures are logged and omitted, never surfaced as errors to the user.

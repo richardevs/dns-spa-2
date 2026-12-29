@@ -1,7 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import ReportView from './components/ReportView.svelte';
-  import { performLookup, PROVIDERS } from './lib/dns.js';
+  import { performLookup, PROVIDERS, PROVIDER_GROUPS } from './lib/dns.js';
 
   let domain        = $state('');
   let provider      = $state('google');
@@ -42,7 +42,7 @@
   function handlePopState(event) {
     if (event.state?.domain) {
       domain        = event.state.domain;
-      provider      = event.state.provider      || 'google';
+      provider      = PROVIDERS[event.state.provider] ? event.state.provider : 'google';
       dkimSelectors = event.state.dkimSelectors || 'google, default, selector1, selector2';
       handleSearch();
     } else {
@@ -101,8 +101,13 @@
       <span class="prompt-glyph">│ ❯</span>
       <div class="search-inline">
         <select bind:value={provider} disabled={loading} class="provider-select">
-          <option value="google">dns.google</option>
-          <option value="cloudflare">1.1.1.1</option>
+          {#each Object.entries(PROVIDER_GROUPS) as [group, options]}
+            <optgroup label={group}>
+              {#each options as opt}
+                <option value={opt.key}>{opt.label}</option>
+              {/each}
+            </optgroup>
+          {/each}
         </select>
         <div class="input-wrap">
           <input

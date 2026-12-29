@@ -1,9 +1,24 @@
 import { parseDKIM } from './parsers.js';
 
+// DoH resolvers (all speak the application/dns-json shape and send CORS
+// headers). `group` drives the <optgroup> in the provider select; `crossCheck`
+// is the resolver SOA is re-queried against (kept within the same region so
+// CN users aren't forced through an international resolver they may not reach).
+// `caaHex`: Cloudflare returns CAA rdata as raw hex; the others pre-parse it.
+// DNSPod: the main doh.pub endpoint omits CORS headers and rejects type=CAA,
+// so we use sm2.doh.pub, which supports both.
 export const PROVIDERS = {
-  google: 'https://dns.google/resolve',
-  cloudflare: 'https://cloudflare-dns.com/dns-query'
+  google:     { url: 'https://dns.google/resolve',            label: 'dns.google',       group: 'International', crossCheck: 'cloudflare' },
+  cloudflare: { url: 'https://cloudflare-dns.com/dns-query',  label: '1.1.1.1',          group: 'International', crossCheck: 'google', caaHex: true },
+  dnspod:     { url: 'https://sm2.doh.pub/dns-query',         label: 'doh.pub (DNSPod)', group: 'CN Regional',   crossCheck: 'alidns' },
+  alidns:     { url: 'https://dns.alidns.com/resolve',        label: 'AliDNS',           group: 'CN Regional',   crossCheck: 'dnspod' }
 };
+
+/** Providers grouped for the UI select, in definition order. */
+export const PROVIDER_GROUPS = Object.entries(PROVIDERS).reduce((groups, [key, p]) => {
+  (groups[p.group] ??= []).push({ key, label: p.label });
+  return groups;
+}, {});
 
 export const RECORD_TYPES = {
   usual: ['SOA', 'A', 'AAAA', 'TXT', 'MX', 'NS', 'CAA'],
@@ -303,15 +318,15 @@ export async function classifyDkimKey(txt) {
  * comparable — the caller uses this to distinguish real lag from that case.
  */
 export async function checkSoaCrossResolver(domain, primaryProvider) {
-  const otherProvider = primaryProvider === 'google' ? 'cloudflare' : 'google';
+  const otherProvider = PROVIDERS[primaryProvider].crossCheck;
   try {
-    const result = await queryDNS(domain, 'SOA', PROVIDERS[otherProvider]);
+    const result = await queryDNS(domain, 'SOA', PROVIDERS[otherProvider].url);
     const answers = filterAnswers(result.Answer ?? [], 'SOA');
     if (!answers.length) return null;
     const soa = parseSOA(answers[0].data);
     if (!soa) return null;
     return {
-      provider: otherProvider === 'google' ? 'dns.google' : '1.1.1.1',
+      provider: PROVIDERS[otherProvider].label,
       serial: soa.serial,
       mname: soa.mname
     };
@@ -349,7 +364,7 @@ export async function performLookup(domain, provider, dkimSelectors) {
     .replace(/^https?:\/\//, '')
     .replace(/\/$/, '');
 
-  const providerUrl = PROVIDERS[provider];
+  const providerUrl = PROVIDERS[provider].url;
   const usualResults = {};
   const emailSecurityResults = {};
 
@@ -359,7 +374,7 @@ export async function performLookup(domain, provider, dkimSelectors) {
       const result = await queryDNS(cleanDomain, type, providerUrl);
       const answers = filterAnswers(result.Answer ?? [], type);
       if (answers.length > 0) {
-        usualResults[type] = (type === 'CAA' && provider === 'cloudflare')
+        usualResults[type] = (type === 'CAA' && PROVIDERS[provider].caaHex)
           ? answers.map(record => ({ ...record, data: parseCAA(record.data) }))
           : answers;
       }
@@ -471,7 +486,7 @@ export async function performLookup(domain, provider, dkimSelectors) {
 
   return {
     domain: cleanDomain,
-    provider: provider === 'google' ? 'dns.google' : '1.1.1.1',
+    provider: PROVIDERS[provider].label,
     usual: usualResults,
     emailSecurity: emailSecurityResults,
     soaCrossCheck,
