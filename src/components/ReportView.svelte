@@ -218,8 +218,7 @@
     <div class="nav-label">Sections</div>
     {#each navItems as item}
       <button
-        class="nav-item"
-        class:active={activeSection === item.id}
+        class={['nav-item', { active: activeSection === item.id }]}
         style="--item-color: {item.color}"
         onclick={() => scrollTo(item.id)}
       >

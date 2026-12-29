@@ -126,11 +126,10 @@
         </button>
       </div>
       <button
-        class="dkim-btn"
+        class={['dkim-btn', { active: showDkim }]}
         onclick={() => showDkim = !showDkim}
         title="DKIM selectors"
         aria-expanded={showDkim}
-        class:active={showDkim}
       >
         ⚙ DKIM
       </button>

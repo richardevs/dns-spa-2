@@ -26,6 +26,7 @@
   const dmarcPairs = $derived(renderType === 'dmarc'   ? parseDMARC(record.data)     : null);
   const mtasPairs  = $derived(renderType === 'mta-sts' ? parseMTASTS(record.data)    : null);
   const tlsPairs   = $derived(renderType === 'tls-rpt' ? parseTLSRPT(record.data)    : null);
+  const kvPairs    = $derived(mtasPairs ?? tlsPairs);
   const spfTokens  = $derived(renderType === 'spf'     ? parseSPF(record.data)       : null);
 
   function formatDuration(seconds) {
@@ -166,10 +167,9 @@
       </div>
 
     <!-- ── MTA-STS / TLS-RPT ── -->
-    {:else if (renderType === 'mta-sts' && mtasPairs) || (renderType === 'tls-rpt' && tlsPairs)}
-      {@const pairs = renderType === 'mta-sts' ? mtasPairs : tlsPairs}
+    {:else if kvPairs}
       <div class="kv-table">
-        {#each pairs as pair}
+        {#each kvPairs as pair}
           <div class="kv-row">
             <span class="kv-key">{pair.k}</span>
             <span class="kv-val mono">{pair.v}</span>

@@ -52,7 +52,7 @@
         {#each Object.entries(records) as [label, recs]}
           <div class="record-group">
             <div class="group-label">{label}</div>
-            <div class="record-list" class:grid-2={gridCols === 2 && recs.length > 1}>
+            <div class={['record-list', { 'grid-2': gridCols === 2 && recs.length > 1 }]}>
               {#each recs as record}
                 <RecordRow {record} type={label} {onCopy} />
               {/each}
